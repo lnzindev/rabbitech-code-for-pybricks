@@ -204,6 +204,11 @@ def esperar(tempo):
     return verificar_competicao()
 
 
+def esperar_controlado(tempo):
+    """Mesmo que esperar(): pausa respeitando botao central e tempo."""
+    return esperar(tempo)
+
+
 def esperar_imu():
     while not hub.imu.ready():
         if not esperar(10):
