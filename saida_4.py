@@ -1,22 +1,19 @@
 from base import *
 
-CONFIGURADA = False  # Marque True quando cadastrar uma rota real.
+CONFIGURADA = True
+
 
 def executar():
 
-    print("TESTANDO AS DUAS GARRAS")
+    print("SAIDA 4")
 
-andar(690,1700)
-    girar(-60,600)
+    andar(690, 100)
+    girar(-60, 100)
     esperar(500)
-    girar(45,600)
-    andar(-655,1700)
-    
+    girar(45, 100)
+    andar(-655, 100)
 
-    
-
-
-    
+    return True
 
 
 # Apertou "Run" com este arquivo aberto? Roda o controlador (main).
