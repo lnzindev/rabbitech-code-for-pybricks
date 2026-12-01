@@ -3,39 +3,22 @@ from base import *
 CONFIGURADA = False  # Marque True quando cadastrar uma rota real.
 
 def executar():
-
-    print("TESTANDO AS DUAS GARRAS")
-
-    andar(780, 600)
-
-    esperar(101)
-
-    girar(-38, 80)
-
-    andar(85, 100)
-
+    usar_perfil("garra_pesada")
+    
+    andar(735, 600)
+    esperar_controlado(1000)
+    girar(90,600)
+    esperar_controlado(1000)
+    andar(90,300)
+    garra_esquerda(-200,2000)
+    esperar(1000)
+    andar(-185,100)
     esperar(500)
-    garra_direita(360, 600)
-    andar(-100, 200)
-    #garra_esquerda(00, 600)
+    girar(-95,600)
 
-    garra_esquerda(60, 600)
-
-    andar(-80, 200)
-
-    girar(40, 80)
-
-    andar (100,600)
-
-    girar (20,600)
-
-
-    garra_esquerda(-320,600)
-    garra_esquerda(-90,600)
-
-
-    girar(20,600)
-
-
-    andar (80,200)
     return True
+
+
+# Apertou "Run" com este arquivo aberto? Roda o controlador (main).
+if __name__ == "__main__":
+    import main
