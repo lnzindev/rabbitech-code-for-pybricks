@@ -2,15 +2,14 @@ from base import parar
 
 def executar():
     #missao 15
-    garra_direita(-300,200)
-    garra_esquerda(70,50)
 
-    andar(500,300)
-    garra_direita(-750,400)
-    garra_esquerda(-175,500)
-    andar(-170,70)
-    garra_esquerda(100,100)
-    andar(-100,200)
-    garra_direita(300,300)
-    andar(-550,300)
-    return False
+    andar(770, 600)
+    esperar_controlado(1000)
+    girar(88,600)
+    esperar_controlado(1000)
+    andar(90,50)
+    garra_esquerda(-200,300)
+    esperar(1000)
+    andar(-150,100)
+    esperar(500)
+    girar(-95,600)
