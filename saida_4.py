@@ -6,15 +6,12 @@ def executar():
 
     print("TESTANDO AS DUAS GARRAS")
 
-    andar(680,1500)
-    girar(-75,1100)
-    andar(-100,900)
-    girar(50,800)
-    andar(-200,500)
-    girar(-55,1000)
-    andar(450,1000)
-    girar(45,500)
-    andar(100,500)
+andar(690,1700)
+    girar(-60,600)
+    esperar(500)
+    girar(45,600)
+    andar(-655,1700)
+    
 
     
 
