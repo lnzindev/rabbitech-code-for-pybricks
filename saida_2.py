@@ -24,3 +24,8 @@ def executar():
     print("SAIDA 1 CONCLUIDA")
 
     return True
+
+
+# Apertou "Run" com este arquivo aberto? Roda o controlador (main).
+if __name__ == "__main__":
+    import main
