@@ -5,16 +5,18 @@ CONFIGURADA = False  # Marque True quando cadastrar uma rota real.
 def executar():
     usar_perfil("garra_pesada")
     
-    andar(735, 600)
-    esperar_controlado(1000)
-    girar(90,600)
-    esperar_controlado(1000)
-    andar(90,300)
-    garra_esquerda(-200,2000)
-    esperar(1000)
-    andar(-185,100)
-    esperar(500)
-    girar(-95,600)
+
+   andar(200,100)
+   andar (453, 400)
+   girar (-60, 200)
+   girar (20, 200)
+   girar (-25, 200)
+   andar (50, 100)
+   girar (60, 200)
+   andar (-180, 400)
+   girar (-73, 200)''
+   frente (350, 400)
+
 
     return True
 
