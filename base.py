@@ -613,6 +613,102 @@ def girar_roda(angulo, velocidade=None, perfil=None):
 
 
 # ==========================================
+# GIRO EM CURVA (ARCO)
+# ==========================================
+#   girar_curva(angulo, raio, velocidade)
+#
+#   angulo -> quanto o robo vira no total (graus)
+#             positivo = direita, negativo = esquerda (igual ao girar)
+#   raio   -> quao aberta e a curva (mm, medido no centro do robo)
+#             positivo = curva andando para FRENTE
+#             negativo = curva andando de RE
+#             0        = vira no proprio eixo (chama o girar normal)
+#   velocidade -> 10 a 100 (%), igual ao andar
+#
+#   Exemplos:
+#     girar_curva(90, 200)        # curva aberta para a direita
+#     girar_curva(-45, 120, 40)   # curva fechada para a esquerda, devagar
+#     girar_curva(90, -200)       # de re, nariz termina virado a direita
+# ==========================================
+
+def girar_curva(angulo, raio, velocidade=None, perfil=None):
+    global alvo_heading
+
+    if raio == 0:
+        return girar(angulo, velocidade, perfil)
+
+    if angulo == 0:
+        return True
+
+    if velocidade is None:
+        velocidade = VELOCIDADE_ANDAR
+
+    if not esperar_imu():
+        return False
+
+    nome = _aplicar_perfil(perfil)
+    alvo_heading += angulo
+
+    # Traduz para o arc() do Pybricks 3.6:
+    #   raio do arc  -> positivo = circulo a direita
+    #   angulo do arc -> positivo = frente, negativo = re
+    sentido = 1 if raio > 0 else -1
+    lado = 1 if angulo > 0 else -1
+    raio_arc = lado * sentido * abs(raio)
+    angulo_arc = sentido * abs(angulo)
+
+    vel = _vel_andar_mm(velocidade)
+    base.settings(
+        straight_speed=vel,
+        straight_acceleration=int(ACEL_ANDAR * PERFIS[nome]["acel"]),
+        turn_rate=_vel_girar(velocidade, nome),
+        turn_acceleration=int(ACEL_GIRAR * PERFIS[nome]["acel"])
+    )
+
+    comprimento = abs(raio) * abs(angulo) * pi / 180
+    prazo = max(LIMITE_GIRO, int(comprimento / max(1, vel) * 2000) + 2000)
+
+    # 1) Curva principal
+    try:
+        base.arc(raio_arc, angle=angulo_arc, then=Stop.HOLD, wait=False)
+    except AttributeError:
+        print("ESTE FIRMWARE NAO TEM base.arc(). ATUALIZE PARA PYBRICKS 3.6")
+        alvo_heading -= angulo
+        return False
+
+    ok = _acompanhar(base.done, base.stalled, prazo)
+
+    if not ok:
+        parar()
+        if verificar_competicao():
+            print("FALHA NA CURVA:", angulo, "RAIO:", raio)
+            _fechar_giro(angulo)
+        return False
+
+    if not esperar(80):
+        parar()
+        return False
+
+    # 2) Ajuste fino lento pela IMU (mesmo do girar)
+    base.settings(turn_rate=VEL_CORRECAO, turn_acceleration=ACEL_CORRECAO)
+
+    for _ in range(MAX_CORRECOES):
+        erro = alvo_heading - hub.imu.heading()
+        if abs(erro) <= AJUSTE_GIRO:
+            break
+
+        print("CORRIGINDO CURVA. ERRO:", erro)
+        base.turn(erro, then=Stop.HOLD, wait=False)
+        _acompanhar(base.done, base.stalled, 1500)
+
+        if not esperar(60):
+            parar()
+            return False
+
+    return _fechar_giro(angulo)
+
+
+# ==========================================
 # APRENDIZADO
 # ==========================================
 

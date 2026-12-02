@@ -1,12 +1,21 @@
-from base import parar
+from base import *
+
+CONFIGURADA = True
 
 def executar():
-    print("SAIDA 5 NAO CONFIGURADA")
-    print("Nenhuma rota foi cadastrada para esta saida.")
-    parar()
-    return False
+    print("SAIDA 5")
+    andar(200, 100)
+    andar(453, 400)
+    girar(-60, 200)
+    girar(20, 200)
+    girar(-25, 200)
+    andar(50, 100)
+    girar(60, 200)
+    andar(-180, 400)
+    girar(-73, 200)
+    frente(350, 400)
+    return True
 
-
-# Apertou "Run" com este arquivo aberto? Roda o controlador (main).
+# Apertou Run com este arquivo aberto? Roda o controlador (main).
 if __name__ == "__main__":
     import main
