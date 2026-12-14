@@ -1,32 +1,42 @@
-from base import *
-
-CONFIGURADA = False  # Marque True quando cadastrar uma rota real.
-
 def executar():
-    usar_perfil("garra_pesada")
-   
-    andar (200, 300)
-    andar (380, 600)
-    girar_curva (-60, 100, 200)
-    girar_curva (60, 45, 200)
-    andar (-130, 600)
-    girar (-89, 300)
-    andar (300, 400)
-    girar (90, 300)
-    esperar (100)
-    andar (100, 400)
-    garra_esquerda (-150, 300)
-    garra_esquerda (100, 100)
-    garra_direita (-700, 800)
-    andar (280, 800)
-    girar (-70, 200)
-    garra_direita (300, 800)
-   
 
-    
+    # ==================================================
+    # GIRO COM DUAS RODAS
+    # ==================================================
+    #
+    # giro(angle, start_speed, target_speed,
+    #      end_speed, ramp_up_deg, ramp_down_deg)
+    #
+    # EXEMPLO:
+    #
+    # giro(90, 60, 80, 60, 20, 30)
+    #
+    # SIGNIFICADO DOS PARAMETROS:
+    #
+    # angle = 90
+    # Angulo que o robo deve girar.
+    #
+    # start_speed = 60
+    # Potencia inicial do giro (60%).
+    #
+    # target_speed = 80
+    # Potencia maxima do giro (80%).
+    #
+    # end_speed = 60
+    # Potencia na etapa final (60%).
+    #
+    # ramp_up_deg = 20
+    # Angulo percorrido durante a aceleracao.
+    #
+    # ramp_down_deg = 30
+    # Ultimos graus usados para desacelerar.
+    #
+    # ATENCAO:
+    # Os valores de aceleracao e desaceleracao
+    # representam graus do giro do robo, medidos pela IMU.
+    #
+    # ==================================================
+
+    giro(90, 60, 80, 60, 20, 30)
+
     return True
-
-
-# Apertou "Run" com este arquivo aberto? Roda o controlador (main).
-if __name__ == "__main__":
-    import main
