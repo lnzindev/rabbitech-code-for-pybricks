@@ -53,7 +53,7 @@ def executar():
 
 
 # ==================================================
-# EXECUTAR INDIVIDUALMENTE
+# EXECUTAR INDIVIDUALMENTE 
 # ==================================================
 
 if __name__ == "__main__":
