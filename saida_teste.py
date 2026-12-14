@@ -1,12 +1,10 @@
 
 # ==================================================
-# RABBITECH - SAIDA DE TESTE
-# EXECUTAR ANTES DAS MISSOES OFICIAIS
+# RABBITECH - SAIDA 1
 # ==================================================
 
-# Importar os comandos da main sem iniciar o menu.
-# A main precisa ter a chamada do controlador protegida
-# por: if __name__ == "__main__":
+# Permite executar esta saida diretamente no Pybricks,
+# sem precisar iniciar o controlador da main.py.
 
 if __name__ == "__main__":
 
@@ -17,55 +15,51 @@ if __name__ == "__main__":
     esquerda = comandos.esquerda
 
     subir_garra_esquerda = comandos.subir_garra_esquerda
-    descer_garra_esquerda = comandos.descer_garra_esquerda
 
     parar_todos = comandos.parar_todos
 
 
 # ==================================================
-# TESTE DOS MOVIMENTOS
+# EXECUCAO DA MISSAO
 # ==================================================
 
 def executar():
 
-    # 1. ANDAR 100 MM PARA FRENTE
-    andar(100, 300)
+    # 1. Andar 750 mm para frente a 900 graus/segundo
+    andar(720, 500)
 
-    # 2. GIRAR 45 GRAUS PARA A DIREITA
-    direita(45, 250)
+    # 2. Girar 90 graus para a direita a 500 graus/segundo
+    direita(90, 500)
 
-    # 3. GIRAR 45 GRAUS PARA A ESQUERDA
-    esquerda(45, 250)
+    # 3. Levantar a garra esquerda 190 graus
+    subir_garra_esquerda(190, 300)
 
-    # 4. LEVANTAR A GARRA ESQUERDA
-    subir_garra_esquerda(30, 150)
+    # 4. Girar 180 graus para a esquerda
+    esquerda(180, 500)
 
-    # 5. DESCER A GARRA ESQUERDA
-    descer_garra_esquerda(30, 150)
+    # 5. Andar 200 mm para tras
+    andar(-200, 900)
 
-    # 6. ANDAR 100 MM PARA TRAS
-    andar(-100, 300)
+    # 6. Girar 90 graus para a direita
+    direita(90, 500)
+
+    # 7. Levantar novamente a garra esquerda 90 graus
+    subir_garra_esquerda(90, 300)
+
+    # 8. Giro final de 180 graus para a direita
+    direita(180, 500)
 
     return True
 
 
 # ==================================================
-# EXECUTAR TESTE INDIVIDUAL
+# EXECUTAR INDIVIDUALMENTE
 # ==================================================
 
 if __name__ == "__main__":
 
     try:
-
         executar()
 
-        print("TESTE CONCLUIDO")
-
-    except Exception as erro:
-
-        print("ERRO NO TESTE:", erro)
-        raise
-
     finally:
-
         parar_todos()
