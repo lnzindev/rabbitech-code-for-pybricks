@@ -1,42 +1,21 @@
 def executar():
 
-    # ==================================================
-    # GIRO COM DUAS RODAS
-    # ==================================================
-    #
-    # giro(angle, start_speed, target_speed,
-    #      end_speed, ramp_up_deg, ramp_down_deg)
-    #
-    # EXEMPLO:
-    #
-    # giro(90, 60, 80, 60, 20, 30)
-    #
-    # SIGNIFICADO DOS PARAMETROS:
-    #
-    # angle = 90
-    # Angulo que o robo deve girar.
-    #
-    # start_speed = 60
-    # Potencia inicial do giro (60%).
-    #
-    # target_speed = 80
-    # Potencia maxima do giro (80%).
-    #
-    # end_speed = 60
-    # Potencia na etapa final (60%).
-    #
-    # ramp_up_deg = 20
-    # Angulo percorrido durante a aceleracao.
-    #
-    # ramp_down_deg = 30
-    # Ultimos graus usados para desacelerar.
-    #
-    # ATENCAO:
-    # Os valores de aceleracao e desaceleracao
-    # representam graus do giro do robo, medidos pela IMU.
-    #
-    # ==================================================
+    andar(700, 0, 50, 80, 30, 100, 50)
 
-    giro(90, 60, 80, 60, 20, 30)
+    direita(90, 50, 40, 40, 20, 30)
+
+    subir_garra_esquerda(250, 200)
+
+    andar(40, 0, 50, 80, 30, 100, 50)
+
+    descer_garra_esquerda(195, 190)
+
+    # Verifica a orientação:
+    # Se estiver em 90°, dá ré.
+    # Se não estiver, alinha em 90° e depois dá ré.
+    alinhar_90_e_dar_re(400, 90, 80, 30, 100, 50)
+    
+    esquerda(45, 50, 40, 40, 20, 30)
+    andar(400, 0, 50, 80, 30, 100, 50)
 
     return True
