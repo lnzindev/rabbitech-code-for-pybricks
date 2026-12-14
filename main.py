@@ -6,10 +6,15 @@
 # TRACAO: MOTORES E/F
 # GARRAS: MOTORES C/D
 #
-# COMANDOS DAS SAIDAS:
-# andar(200, 900)
+# ANDAR:
+# andar(750, 900)
+# andar(750, 0, 50, 80, 30, 100, 50)
+#
+# GIROS:
 # direita(90, 500)
 # esquerda(90, 500)
+#
+# GARRAS:
 # subir_garra(90, 300)
 # ==========================================================
 
@@ -20,7 +25,7 @@ from pybricks.tools import wait, StopWatch
 
 
 # ==========================================================
-# HUB
+# 1. HUB
 # ==========================================================
 
 hub = PrimeHub()
@@ -28,7 +33,7 @@ hub.system.set_stop_button(None)
 
 
 # ==========================================================
-# MOTORES
+# 2. MOTORES
 # ==========================================================
 
 mL = Motor(Port.E, Direction.COUNTERCLOCKWISE)
@@ -39,14 +44,22 @@ garra_direita = Motor(Port.D)
 
 
 # ==========================================================
-# CONFIGURACOES
+# 3. CONFIGURACOES
 # ==========================================================
 
 DIAMETRO_RODA = 56
 
-# Correcao para manter o robo reto
+# Velocidade usada quando a saida utiliza o formato antigo
+VELOCIDADE_PADRAO_ANDAR = 900
+
+# Controle de trajetoria
 KP_ANDAR = 4.0
-CORRECAO_MAXIMA = 150
+CORRECAO_MAXIMA = 100
+
+# Aceleracao e desaceleracao do andar
+VELOCIDADE_INICIAL_ANDAR = 180
+VELOCIDADE_FINAL_ANDAR = 120
+TAMANHO_RAMPA_ANDAR = 350
 
 # Controle dos giros
 TOLERANCIA_GIRO = 3.5
@@ -65,7 +78,7 @@ SENTIDO_DESCER_DIR = 1
 
 
 # ==========================================================
-# PARADA DE EMERGENCIA
+# 4. PARADA DE EMERGENCIA
 # ==========================================================
 
 class ParadaEmergencia(Exception):
@@ -82,7 +95,7 @@ def verificar_parada():
 
 
 # ==========================================================
-# FUNCOES AUXILIARES
+# 5. FUNCOES AUXILIARES
 # ==========================================================
 
 def limitar(valor, minimo, maximo):
@@ -134,106 +147,207 @@ def erro_angular(alvo, atual):
 
 
 # ==========================================================
-# 1. ANDAR RETO
+# 6. ANDAR
 # ==========================================================
 #
-# COMANDO:
-# andar(distancia_mm, velocidade)
+# FORMATO ATUAL:
+# andar(distancia, velocidade)
 #
-# EXEMPLOS:
-# andar(200, 900)    # Frente 200 mm
-# andar(-200, 900)   # Tras 200 mm
+# FORMATO ANTIGO ACEITO:
+# andar(distancia, 0, 50, 80, 30, 100, 50)
 #
-# distancia_mm = distancia em milimetros.
-# velocidade = velocidade dos motores em graus/segundo.
+# IMPORTANTE:
+# Os seis parametros extras do formato antigo ainda nao
+# estao associados aos controles originais. Por isso, esse
+# formato usa VELOCIDADE_PADRAO_ANDAR.
 #
-# A direcao e corrigida pelo giroscopio.
+# O movimento possui:
+# - Aceleracao progressiva
+# - Desaceleracao antes de chegar
+# - Correcao de direcao pelo giroscopio
 #
 # ==========================================================
 
-def andar(distancia_mm, velocidade):
+def andar(distancia_mm, *parametros):
 
     esperar_imu()
 
     if distancia_mm == 0:
-        parar_todos()
+
+        stop_robot()
         return True
 
+    # Identificar o formato do comando
+
+    if len(parametros) == 0:
+
+        velocidade = VELOCIDADE_PADRAO_ANDAR
+
+    elif len(parametros) == 1:
+
+        velocidade = parametros[0]
+
+    elif len(parametros) == 6:
+
+        # Formato antigo com seis parametros adicionais.
+        # A velocidade usada sera a padrao configurada acima.
+
+        velocidade = VELOCIDADE_PADRAO_ANDAR
+
+    else:
+
+        raise TypeError(
+            "Use andar(distancia, velocidade) "
+            "ou andar(distancia, 0, 50, 80, 30, 100, 50)"
+        )
+
     if velocidade <= 0:
-        raise ValueError("A velocidade deve ser maior que zero")
+
+        raise ValueError("Velocidade deve ser maior que zero")
 
     sentido = 1 if distancia_mm > 0 else -1
     velocidade = abs(velocidade)
 
-    # Converter milimetros em graus dos motores
+    # Converter distancia em graus dos motores
+
     alvo_motor = (
         abs(distancia_mm) * 360
         / (3.14159265 * DIAMETRO_RODA)
     )
 
-    # Preparar sensores
-    parar_todos()
+    # Preparar motores e giroscopio
+
+    mL.stop()
+    mR.stop()
+
+    wait(50)
 
     hub.imu.reset_heading(0)
 
     mL.reset_angle(0)
     mR.reset_angle(0)
 
+    # Definir tamanho da rampa
+
+    tamanho_rampa = min(
+        TAMANHO_RAMPA_ANDAR,
+        max(80, alvo_motor / 2)
+    )
+
+    velocidade_inicio = min(
+        VELOCIDADE_INICIAL_ANDAR,
+        velocidade
+    )
+
+    velocidade_final = min(
+        VELOCIDADE_FINAL_ANDAR,
+        velocidade
+    )
+
+    # ======================================================
+    # EXECUTAR MOVIMENTO
+    # ======================================================
+
     while True:
 
         verificar_parada()
 
-        # Distancia percorrida pelas duas rodas
+        # Distancia percorrida
+
         distancia_atual = (
             abs(mL.angle()) + abs(mR.angle())
         ) / 2
 
-        if distancia_atual >= alvo_motor:
+        restante = alvo_motor - distancia_atual
+
+        if restante <= 0:
+
             break
 
-        # Corrigir direcao pelo giroscopio
+        # ==================================================
+        # ACELERACAO PROGRESSIVA
+        # ==================================================
+
+        progresso = min(
+            1,
+            distancia_atual / tamanho_rampa
+        )
+
+        velocidade_aceleracao = (
+            velocidade_inicio
+            + (velocidade - velocidade_inicio) * progresso
+        )
+
+        # ==================================================
+        # DESACELERACAO FINAL
+        # ==================================================
+
+        fator_frenagem = min(
+            1,
+            restante / tamanho_rampa
+        )
+
+        velocidade_frenagem = (
+            velocidade_final
+            + (velocidade - velocidade_final)
+            * fator_frenagem
+        )
+
+        velocidade_atual = min(
+            velocidade_aceleracao,
+            velocidade_frenagem
+        )
+
+        # ==================================================
+        # CORRECAO PELO GIROSCOPIO
+        # ==================================================
+
         erro = erro_angular(
             0,
             hub.imu.heading()
         )
 
-        correcao_max = min(
+        correcao_limite = min(
             CORRECAO_MAXIMA,
-            velocidade * 0.25
+            velocidade_atual * 0.20
         )
 
         correcao = limitar(
             erro * KP_ANDAR,
-            -correcao_max,
-            correcao_max
+            -correcao_limite,
+            correcao_limite
         )
 
         velocidade_esq = sentido * (
-            velocidade + correcao
+            velocidade_atual + correcao
         )
 
         velocidade_dir = sentido * (
-            velocidade - correcao
+            velocidade_atual - correcao
         )
 
-        # Controlar os motores em graus/segundo
-        mL.run(
-            limitar(
-                velocidade_esq,
-                -velocidade,
-                velocidade
-            )
+        # Limitar velocidade dos motores
+
+        velocidade_esq = limitar(
+            velocidade_esq,
+            -velocidade_atual,
+            velocidade_atual
         )
 
-        mR.run(
-            limitar(
-                velocidade_dir,
-                -velocidade,
-                velocidade
-            )
+        velocidade_dir = limitar(
+            velocidade_dir,
+            -velocidade_atual,
+            velocidade_atual
         )
 
-        wait(5)
+        # Acionar motores
+
+        mL.run(velocidade_esq)
+        mR.run(velocidade_dir)
+
+        wait(10)
+
+    # Finalizar movimento
 
     stop_robot()
 
@@ -241,20 +355,7 @@ def andar(distancia_mm, velocidade):
 
 
 # ==========================================================
-# 2. GIROS COM DUAS RODAS
-# ==========================================================
-#
-# COMANDOS:
-#
-# direita(90, 500)
-# esquerda(90, 500)
-#
-# angulo = angulo do giro em graus.
-# velocidade = velocidade dos motores em graus/segundo.
-#
-# Positivo no giroscopio = direita.
-# Negativo no giroscopio = esquerda.
-#
+# 7. GIROS COM DUAS RODAS OU UMA RODA
 # ==========================================================
 
 def executar_giro(angulo, velocidade, uma_roda=False):
@@ -262,14 +363,18 @@ def executar_giro(angulo, velocidade, uma_roda=False):
     esperar_imu()
 
     if angulo == 0:
-        parar_todos()
+
+        stop_robot()
         return True
 
     if velocidade <= 0:
-        raise ValueError("A velocidade deve ser maior que zero")
+
+        raise ValueError("Velocidade deve ser maior que zero")
 
     sentido = 1 if angulo > 0 else -1
+
     alvo = abs(angulo) * sentido
+
     velocidade_maxima = abs(velocidade)
 
     velocidade_minima = min(
@@ -277,15 +382,16 @@ def executar_giro(angulo, velocidade, uma_roda=False):
         velocidade_maxima
     )
 
-    parar_todos()
+    stop_robot()
 
     hub.imu.reset_heading(0)
 
-    wait(20)
+    wait(50)
 
     relogio = StopWatch()
 
     # Preparar giro com uma roda
+
     if uma_roda:
 
         if sentido > 0:
@@ -294,6 +400,7 @@ def executar_giro(angulo, velocidade, uma_roda=False):
             mL.hold()
 
     # Executar giro
+
     while relogio.time() < TIMEOUT_GIRO:
 
         verificar_parada()
@@ -306,14 +413,19 @@ def executar_giro(angulo, velocidade, uma_roda=False):
         )
 
         # Chegou ao alvo
+
         if abs(erro) <= TOLERANCIA_GIRO:
+
             break
 
-        # Impedir que continue depois de ultrapassar
+        # Ultrapassou o alvo
+
         if erro * sentido <= 0:
+
             break
 
         # Reduzir velocidade conforme aproxima do alvo
+
         velocidade_atual = min(
             velocidade_maxima,
             max(
@@ -323,17 +435,22 @@ def executar_giro(angulo, velocidade, uma_roda=False):
         )
 
         # Giro com duas rodas
+
         if not uma_roda:
 
             mL.run(sentido * velocidade_atual)
             mR.run(-sentido * velocidade_atual)
 
         # Giro com uma roda
+
         else:
 
             if sentido > 0:
+
                 mL.run(velocidade_atual)
+
             else:
+
                 mR.run(velocidade_atual)
 
         wait(5)
@@ -344,7 +461,6 @@ def executar_giro(angulo, velocidade, uma_roda=False):
 
     angulo_real = hub.imu.heading()
 
-    # Mostrar apenas os graus no Hub
     hub.display.number(round(angulo_real))
 
     print("ANGULO PROGRAMADO:", alvo)
@@ -365,7 +481,7 @@ def executar_giro(angulo, velocidade, uma_roda=False):
 
 
 # ==========================================================
-# GIRO PARA DIREITA
+# 8. GIRO PARA DIREITA
 # ==========================================================
 
 def direita(angulo, velocidade):
@@ -378,7 +494,7 @@ def direita(angulo, velocidade):
 
 
 # ==========================================================
-# GIRO PARA ESQUERDA
+# 9. GIRO PARA ESQUERDA
 # ==========================================================
 
 def esquerda(angulo, velocidade):
@@ -391,7 +507,7 @@ def esquerda(angulo, velocidade):
 
 
 # ==========================================================
-# GIRO COM UMA RODA
+# 10. GIRO COM UMA RODA
 # ==========================================================
 
 def direita_uma_roda(angulo, velocidade):
@@ -413,7 +529,7 @@ def esquerda_uma_roda(angulo, velocidade):
 
 
 # ==========================================================
-# GIRO GENERICO
+# 11. GIRO GENERICO
 # ==========================================================
 
 def giro(angulo, velocidade):
@@ -435,7 +551,7 @@ def giro_com_uma_roda(angulo, velocidade):
 
 
 # ==========================================================
-# 3. MOVIMENTO DAS GARRAS
+# 12. MOVIMENTO DAS GARRAS
 # ==========================================================
 
 def mover_garra(motor, angulo, velocidade):
@@ -488,7 +604,7 @@ def mover_duas_garras(
 
 
 # ==========================================================
-# 4. SUBIR AS DUAS GARRAS
+# 13. SUBIR AS DUAS GARRAS
 # ==========================================================
 
 def subir_garra(angulo, velocidade):
@@ -501,7 +617,7 @@ def subir_garra(angulo, velocidade):
 
 
 # ==========================================================
-# 5. DESCER AS DUAS GARRAS
+# 14. DESCER AS DUAS GARRAS
 # ==========================================================
 
 def descer_garra(angulo, velocidade):
@@ -514,7 +630,7 @@ def descer_garra(angulo, velocidade):
 
 
 # ==========================================================
-# 6. SUBIR GARRA ESQUERDA
+# 15. GARRA ESQUERDA
 # ==========================================================
 
 def subir_garra_esquerda(angulo, velocidade):
@@ -526,10 +642,6 @@ def subir_garra_esquerda(angulo, velocidade):
     )
 
 
-# ==========================================================
-# 7. DESCER GARRA ESQUERDA
-# ==========================================================
-
 def descer_garra_esquerda(angulo, velocidade):
 
     return mover_garra(
@@ -540,7 +652,7 @@ def descer_garra_esquerda(angulo, velocidade):
 
 
 # ==========================================================
-# 8. SUBIR GARRA DIREITA
+# 16. GARRA DIREITA
 # ==========================================================
 
 def subir_garra_direita(angulo, velocidade):
@@ -552,10 +664,6 @@ def subir_garra_direita(angulo, velocidade):
     )
 
 
-# ==========================================================
-# 9. DESCER GARRA DIREITA
-# ==========================================================
-
 def descer_garra_direita(angulo, velocidade):
 
     return mover_garra(
@@ -566,28 +674,31 @@ def descer_garra_direita(angulo, velocidade):
 
 
 # ==========================================================
-# 10. PARAR E ESPERAR
-# ==========================================================
-
-# esperar(500) = aguardar meio segundo
-# stop_robot() = parar tracao
-# parar_todos() = parar todos os motores
-
-
-# ==========================================================
-# CONTROLADOR SEQUENCIAL RABBITECH
+# 17. CONTROLADOR SEQUENCIAL RABBITECH
 # ==========================================================
 
 def iniciar_controlador():
 
-    import saida_1
-    import saida_2
-    import saida_3
-    import saida_4
-    import saida_5
-    import saida_6
-    import saida_7
-    import saida_8
+    # Importar missoes
+
+    try:
+
+        import saida_1
+        import saida_2
+        import saida_3
+        import saida_4
+        import saida_5
+        import saida_6
+        import saida_7
+        import saida_8
+
+    except Exception as erro:
+
+        print("ERRO AO IMPORTAR MISSOES:")
+        print(erro)
+
+        parar_todos()
+        return
 
     SAIDAS = [
         saida_1,
@@ -600,26 +711,39 @@ def iniciar_controlador():
         saida_8
     ]
 
-    # Disponibilizar comandos para todas as saidas
+    # Comandos disponibilizados para as missoes
 
     comandos = {
+
         "andar": andar,
+
         "direita": direita,
         "esquerda": esquerda,
+
         "giro": giro,
         "giro_com_uma_roda": giro_com_uma_roda,
+
         "direita_uma_roda": direita_uma_roda,
         "esquerda_uma_roda": esquerda_uma_roda,
+
         "subir_garra": subir_garra,
         "descer_garra": descer_garra,
+
         "subir_garra_esquerda": subir_garra_esquerda,
         "descer_garra_esquerda": descer_garra_esquerda,
+
         "subir_garra_direita": subir_garra_direita,
         "descer_garra_direita": descer_garra_direita,
+
         "esperar": esperar,
+
         "stop_robot": stop_robot,
-        "parar_todos": parar_todos
+        "parar_todos": parar_todos,
+
+        "verificar_parada": verificar_parada
     }
+
+    # Disponibilizar comandos nos arquivos das missoes
 
     for programa in SAIDAS:
 
@@ -627,39 +751,57 @@ def iniciar_controlador():
 
             setattr(programa, nome, funcao)
 
-    # Conferir arquivos das missoes
+    # Conferir se todas as missoes possuem executar()
 
     for numero, programa in enumerate(SAIDAS):
 
-        if not callable(getattr(programa, "executar", None)):
+        if not callable(
+            getattr(programa, "executar", None)
+        ):
 
             print("SAIDA SEM EXECUTAR:", numero + 1)
+
+            parar_todos()
             return
+
+    # Comecar pela saida 1
 
     selecionada = 0
 
     esperar_imu()
 
     while hub.buttons.pressed():
+
         wait(20)
 
-    # Ciclo principal
+    print("RABBITECH PRONTO")
+    print("PRESSIONE ESQUERDO PARA EXECUTAR")
+
+    # ======================================================
+    # CICLO PRINCIPAL
+    # ======================================================
 
     while True:
 
-        # Mostrar numero da saida selecionada
         hub.display.number(selecionada + 1)
 
         botoes = hub.buttons.pressed()
 
         # Botao central: emergencia
+
         if Button.CENTER in botoes:
 
             parar_todos()
+
+            print("CONTROLADOR PARADO")
+
             return
 
-        # Botao esquerdo: executar saida
+        # Botao esquerdo: executar missao
+
         if Button.LEFT in botoes:
+
+            # Esperar soltar o botao
 
             while Button.LEFT in hub.buttons.pressed():
 
@@ -683,10 +825,14 @@ def iniciar_controlador():
                 if resultado is False:
 
                     print("FALHA NA SAIDA:", numero_atual)
+
                     hub.display.number(numero_atual)
+
                     return
 
                 print("SAIDA CONCLUIDA:", numero_atual)
+
+                # Avancar automaticamente
 
                 if selecionada < len(SAIDAS) - 1:
 
@@ -695,13 +841,19 @@ def iniciar_controlador():
                 else:
 
                     print("TODAS AS SAIDAS CONCLUIDAS")
+
                     hub.display.number(numero_atual)
+
                     return
 
             except ParadaEmergencia:
 
                 parar_todos()
+
+                print("PARADA DE EMERGENCIA")
+
                 hub.display.number(numero_atual)
+
                 return
 
             except Exception as erro:
@@ -712,14 +864,16 @@ def iniciar_controlador():
                 print(erro)
 
                 hub.display.number(numero_atual)
+
                 return
 
         wait(10)
 
 
 # ==========================================================
-# INICIAR
+# 18. INICIAR
 # ==========================================================
-# Executar o controlador somente quando a main for aberta diretamente
+
 if __name__ == "__main__":
+
     iniciar_controlador()
