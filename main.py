@@ -68,6 +68,11 @@ TIMEOUT_ANDAR_POR_MM = 20
 # Protecao contra garra presa
 TIMEOUT_GARRA_MINIMO = 5000
 
+# Orientacao acumulada do robo durante a missao.
+# Considera que o robo inicia apontado para 0 graus.
+ORIENTACAO_ROBO = 0.0
+TOLERANCIA_ALINHAMENTO = 3.0
+
 # Sentido das garras
 SENTIDO_SUBIR_ESQ = 1
 SENTIDO_DESCER_ESQ = -1
@@ -307,6 +312,8 @@ def executar_giro(angle, start_speed, target_speed, end_speed,
                   ramp_up_deg, ramp_down_deg, uma_roda=False,
                   timeout=TIMEOUT_GIRO):
 
+    global ORIENTACAO_ROBO
+
     esperar_imu()
 
     if angle == 0:
@@ -394,6 +401,12 @@ def executar_giro(angle, start_speed, target_speed, end_speed,
     wait(50)
 
     angulo_real = hub.imu.heading()
+
+    # Atualiza a orientacao acumulada antes de validar o giro.
+    # Assim, mesmo que o giro fique alguns graus fora do alvo,
+    # o proximo comando sabe quanto o robo realmente girou.
+    ORIENTACAO_ROBO = (ORIENTACAO_ROBO + angulo_real) % 360
+
     erro_final = abs(erro_angular(angle, angulo_real))
 
     print("ANGULO PROGRAMADO:", angle)
@@ -465,7 +478,53 @@ def esquerda_uma_roda(angle, start_speed, target_speed, end_speed,
 
 
 # ==========================================================
-# 8. GARRAS
+# 8. ALINHAR EM 90 GRAUS E ANDAR DE RE
+# ==========================================================
+# Se o robo ja estiver em 90 graus (tolerancia de 2 graus),
+# vai diretamente de re. Caso contrario, gira ate 90 e depois recua.
+# Exemplo na missao:
+# alinhar_90_e_dar_re(200, 50, 80, 30, 100, 50)
+# O primeiro valor e a distancia de re em milimetros.
+# ==========================================================
+
+def alinhar_90_e_dar_re(distancia_mm,
+                        start_speed, target_speed, end_speed,
+                        ramp_up_deg, ramp_down_deg,
+                        giro_start_speed=60,
+                        giro_target_speed=80,
+                        giro_end_speed=60,
+                        giro_ramp_up_deg=20,
+                        giro_ramp_down_deg=30):
+
+    verificar_parada()
+
+    erro = erro_angular(90, ORIENTACAO_ROBO)
+
+    if abs(erro) > TOLERANCIA_ALINHAMENTO:
+        executar_giro(
+            erro,
+            giro_start_speed,
+            giro_target_speed,
+            giro_end_speed,
+            giro_ramp_up_deg,
+            giro_ramp_down_deg,
+            False
+        )
+
+    # Distancia negativa faz o robo andar para tras.
+    return andar(
+        -abs(distancia_mm),
+        0,
+        start_speed,
+        target_speed,
+        end_speed,
+        ramp_up_deg,
+        ramp_down_deg
+    )
+
+
+# ==========================================================
+# 9. GARRAS
 # ==========================================================
 
 def mover_garra(motor, angulo, velocidade):
@@ -629,6 +688,7 @@ def iniciar_controlador():
         "esquerda": esquerda,
         "direita_uma_roda": direita_uma_roda,
         "esquerda_uma_roda": esquerda_uma_roda,
+        "alinhar_90_e_dar_re": alinhar_90_e_dar_re,
         "subir_garra": subir_garra,
         "descer_garra": descer_garra,
         "subir_garra_esquerda": subir_garra_esquerda,
