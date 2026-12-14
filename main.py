@@ -17,7 +17,7 @@
 #
 # BOTOES:
 # DIREITO = executar saida selecionada
-# ESQUERDO = selecionar/avancar manualmente
+# ESQUERDO = selecionar manualmente a proxima saida
 # CENTRAL = parada de emergencia
 #
 # ORDEM: saida_teste, saida_1, ..., saida_8
@@ -61,9 +61,12 @@ TOLERANCIA_GIRO = 1.0
 TOLERANCIA_FINAL_GIRO = 5.0
 TIMEOUT_GIRO = 3000
 
-# Protecao contra movimento reto que nao termina
+# Protecao contra movimento que nao termina
 TIMEOUT_ANDAR_MINIMO = 5000
 TIMEOUT_ANDAR_POR_MM = 20
+
+# Protecao contra garra presa
+TIMEOUT_GARRA_MINIMO = 5000
 
 # Sentido das garras
 SENTIDO_SUBIR_ESQ = 1
@@ -81,7 +84,7 @@ class ParadaEmergencia(Exception):
 
 
 def verificar_parada():
-    """Interrompe todos os motores quando o botao central e pressionado."""
+    """Para todos os motores e interrompe a missao pelo botao central."""
     if Button.CENTER in hub.buttons.pressed():
         parar_todos()
         raise ParadaEmergencia()
@@ -109,6 +112,14 @@ def validar_perfil(start_speed, target_speed, end_speed,
     if ramp_up_deg < 0 or ramp_down_deg < 0:
         raise ValueError("As rampas nao podem ser negativas")
 
+    # Uma rampa que comeca ou termina em zero pode deixar o motor
+    # sem potencia suficiente para sair da inercia ou concluir o percurso.
+    if ramp_up_deg > 0 and start_speed <= 0:
+        raise ValueError("start_speed deve ser maior que zero quando ha rampa de subida")
+
+    if ramp_down_deg > 0 and end_speed <= 0:
+        raise ValueError("end_speed deve ser maior que zero quando ha rampa de descida")
+
 
 def esperar_imu():
     while not hub.imu.ready():
@@ -117,13 +128,13 @@ def esperar_imu():
 
 
 def stop_robot():
-    """Para apenas os motores de tracao."""
+    """Para somente os motores de tracao."""
     mL.hold()
     mR.hold()
 
 
 def parar_todos():
-    """Para tracao e as duas garras."""
+    """Para os motores de tracao e os dois motores das garras."""
     mL.hold()
     mR.hold()
     garra_esquerda.hold()
@@ -131,16 +142,26 @@ def parar_todos():
 
 
 def esperar(tempo):
-    """Espera em milissegundos, verificando a emergencia."""
+    """Espera em milissegundos sem deixar de verificar a emergencia."""
     relogio = StopWatch()
     while relogio.time() < tempo:
         verificar_parada()
         wait(10)
 
 
+def esperar_controlador(tempo):
+    """Pausa do controlador; retorna False se houver parada central."""
+    relogio = StopWatch()
+    while relogio.time() < tempo:
+        if Button.CENTER in hub.buttons.pressed():
+            parar_todos()
+            return False
+        wait(10)
+    return True
+
+
 def erro_angular(alvo, atual):
     erro = (alvo - atual + 180) % 360 - 180
-    # Em um giro exato de 180 graus, preserva o sentido solicitado.
     if erro == -180 and alvo - atual > 0:
         erro = 180
     return erro
@@ -148,26 +169,30 @@ def erro_angular(alvo, atual):
 
 def get_ramp_speed(current, total, start_sp, target_sp,
                    end_sp, up_deg, down_deg):
-    """Perfil original de aceleracao e desaceleracao."""
+    """Perfil de aceleracao e desaceleracao do codigo original."""
     current = max(0, current)
-    remaining = total - current
+    remaining = max(0, total - current)
 
-    if current < up_deg and up_deg > 0:
-        speed = start_sp + (target_sp - start_sp) * (current / up_deg)
-    elif remaining < down_deg and down_deg > 0:
-        speed = end_sp + (target_sp - end_sp) * (
-            max(0, remaining) / down_deg
-        )
-    else:
-        speed = target_sp
+    # Calcula separadamente as rampas para que ambas funcionem
+    # mesmo quando o percurso e curto e as rampas se sobrepoem.
+    velocidade_subida = target_sp
+    velocidade_descida = target_sp
 
-    return limitar(speed, 0, 100)
+    if up_deg > 0 and current < up_deg:
+        progresso = current / up_deg
+        velocidade_subida = start_sp + (target_sp - start_sp) * progresso
+
+    if down_deg > 0 and remaining < down_deg:
+        progresso = remaining / down_deg
+        velocidade_descida = end_sp + (target_sp - end_sp) * progresso
+
+    return limitar(min(velocidade_subida, velocidade_descida), 0, 100)
 
 
 def mostrar_angulo(angulo):
-    """Mostra o angulo completo, inclusive valores acima de 99 e negativos."""
+    """Mostra o angulo real completo na matriz, inclusive -90 e 180."""
     texto = str(int(round(angulo)))
-    hub.display.text(texto, on=300, off=60)
+    hub.display.text(texto, on=400, off=80)
 
 
 # ==========================================================
@@ -182,8 +207,8 @@ def mostrar_angulo(angulo):
 #
 # distancia_mm: distancia em milimetros.
 # target_angle: direcao desejada relativa ao heading zerado no inicio.
-# start_speed/target_speed/end_speed: potencia em porcentagem (0 a 100).
-# ramp_up_deg/ramp_down_deg: rampas em graus de rotacao dos motores.
+# velocidades: porcentagem de potencia dos motores (0 a 100).
+# rampas: graus de rotacao dos motores.
 # ==========================================================
 
 def andar(distancia_mm, target_angle, start_speed, target_speed,
@@ -202,13 +227,12 @@ def andar(distancia_mm, target_angle, start_speed, target_speed,
 
     sentido = 1 if distancia_mm > 0 else -1
 
-    # Converte mm para graus de rotacao do motor.
+    # Converte a distancia em mm para graus de rotacao do motor.
     alvo_motor = (
         abs(distancia_mm) * 360
         / (3.14159265 * DIAMETRO_RODA)
     )
 
-    # Para a tracao antes de zerar os medidores.
     stop_robot()
     wait(50)
 
@@ -226,7 +250,6 @@ def andar(distancia_mm, target_angle, start_speed, target_speed,
     while True:
         verificar_parada()
 
-        # Media das duas rodas, em graus dos motores.
         atual = (abs(mL.angle()) + abs(mR.angle())) / 2
         restante = alvo_motor - atual
 
@@ -237,7 +260,6 @@ def andar(distancia_mm, target_angle, start_speed, target_speed,
             stop_robot()
             raise RuntimeError("TEMPO LIMITE EXCEDIDO AO ANDAR")
 
-        # Aceleracao e desaceleracao usando o perfil original.
         velocidade_atual = get_ramp_speed(
             atual,
             alvo_motor,
@@ -248,21 +270,20 @@ def andar(distancia_mm, target_angle, start_speed, target_speed,
             ramp_down_deg
         )
 
-        # Correcao PD pelo giroscopio.
+        # Controle PD original: a correcao e somada/subtraida
+        # depois de aplicar o sentido, como no codigo antigo.
         erro = erro_angular(target_angle, hub.imu.heading())
         correcao = (
             erro * KP_G
             + (erro - ultimo_erro) * KD_G
         )
 
-        # Ao andar de re, inverte a correcao diferencial.
-        correcao *= sentido
+        potencia_base = sentido * velocidade_atual
+        potencia_esq = limitar(potencia_base + correcao)
+        potencia_dir = limitar(potencia_base - correcao)
 
-        potencia_esq = limitar(velocidade_atual + correcao)
-        potencia_dir = limitar(velocidade_atual - correcao)
-
-        mL.dc(int(round(sentido * potencia_esq)))
-        mR.dc(int(round(sentido * potencia_dir)))
+        mL.dc(int(round(potencia_esq)))
+        mR.dc(int(round(potencia_dir)))
 
         ultimo_erro = erro
         wait(2)
@@ -301,8 +322,9 @@ def executar_giro(angle, start_speed, target_speed, end_speed,
     total_dist = abs(angle)
 
     stop_robot()
-    hub.imu.reset_heading(0)
     wait(30)
+    hub.imu.reset_heading(0)
+    wait(20)
 
     relogio = StopWatch()
 
@@ -332,7 +354,6 @@ def executar_giro(angle, start_speed, target_speed, end_speed,
             ramp_down_deg
         )
 
-        # Controle PD original do giro.
         potencia = (
             erro * KP_T
             + (erro - ultimo_erro) * KD_T
@@ -343,7 +364,7 @@ def executar_giro(angle, start_speed, target_speed, end_speed,
             min(velocidade_atual, potencia)
         )
 
-        # Potencia minima para vencer o atrito, limitada pelo perfil.
+        # Potencia minima limitada pela rampa atual.
         potencia_minima = min(
             20 if uma_roda else 60,
             velocidade_atual
@@ -361,11 +382,10 @@ def executar_giro(angle, start_speed, target_speed, end_speed,
         if not uma_roda:
             mL.dc(saida)
             mR.dc(-saida)
+        elif angle > 0:
+            mL.dc(saida)
         else:
-            if angle > 0:
-                mL.dc(saida)
-            else:
-                mR.dc(-saida)
+            mR.dc(-saida)
 
         ultimo_erro = erro
         wait(5)
@@ -378,9 +398,10 @@ def executar_giro(angle, start_speed, target_speed, end_speed,
 
     print("ANGULO PROGRAMADO:", angle)
     print("ANGULO REAL:", round(angulo_real, 1))
-
-    # Mostra o valor completo na matriz: por exemplo 90, -90 ou 180.
     mostrar_angulo(angulo_real)
+
+    if relogio.time() >= timeout and erro_final > TOLERANCIA_FINAL_GIRO:
+        raise RuntimeError("TEMPO LIMITE DO GIRO EXCEDIDO: " + str(round(erro_final, 1)))
 
     if erro_final > TOLERANCIA_FINAL_GIRO:
         raise RuntimeError(
@@ -455,8 +476,17 @@ def mover_garra(motor, angulo, velocidade):
 
     motor.run_angle(velocidade, angulo, wait=False)
 
+    timeout = max(
+        TIMEOUT_GARRA_MINIMO,
+        int(abs(angulo) / velocidade * 3000 + 2000)
+    )
+    relogio = StopWatch()
+
     while not motor.done():
         verificar_parada()
+        if relogio.time() > timeout:
+            parar_todos()
+            raise RuntimeError("TEMPO LIMITE EXCEDIDO NA GARRA")
         wait(10)
 
     return True
@@ -471,8 +501,18 @@ def mover_duas_garras(angulo_esq, angulo_dir, velocidade):
     garra_esquerda.run_angle(velocidade, angulo_esq, wait=False)
     garra_direita.run_angle(velocidade, angulo_dir, wait=False)
 
+    maior_angulo = max(abs(angulo_esq), abs(angulo_dir))
+    timeout = max(
+        TIMEOUT_GARRA_MINIMO,
+        int(maior_angulo / velocidade * 3000 + 2000)
+    )
+    relogio = StopWatch()
+
     while not garra_esquerda.done() or not garra_direita.done():
         verificar_parada()
+        if relogio.time() > timeout:
+            parar_todos()
+            raise RuntimeError("TEMPO LIMITE EXCEDIDO NAS GARRAS")
         wait(10)
 
     return True
@@ -526,19 +566,18 @@ def descer_garra_direita(angulo, velocidade):
     )
 
 
-# ==========================================================
-# 9. ESPERA SEGURA PARA AS MISSOES
-# ==========================================================
-# Disponibiliza wait() e esperar() para as saidas, mas mantendo
-# a verificacao do botao central durante a espera.
-# ==========================================================
+# Compatibilidade com missoes antigas que ainda chamam andar_reto().
+# O primeiro parametro tambem e interpretado em milimetros.
+def andar_reto(distancia_mm, target_angle, start_speed, target_speed,
+               end_speed, ramp_up_deg, ramp_down_deg):
+    return andar(
+        distancia_mm, target_angle, start_speed, target_speed,
+        end_speed, ramp_up_deg, ramp_down_deg
+    )
 
-def wait_seguro(tempo):
-    esperar(tempo)
-
 
 # ==========================================================
-# 10. CONTROLADOR SEQUENCIAL
+# 9. CONTROLADOR SEQUENCIAL
 #
 # ORDEM:
 # 1 - saida_teste
@@ -547,14 +586,13 @@ def wait_seguro(tempo):
 # ...
 # 9 - saida_8
 #
-# BOTAO ESQUERDO: selecionar manualmente a proxima saida.
-# BOTAO DIREITO: executar a saida selecionada.
-# BOTAO CENTRAL: parar todos os motores e encerrar.
+# BOTAO ESQUERDO: seleciona manualmente a proxima saida.
+# BOTAO DIREITO: executa a saida selecionada.
+# BOTAO CENTRAL: para todos os motores e encerra.
 # Ao concluir com sucesso, avanca automaticamente.
 # ==========================================================
 
 def iniciar_controlador():
-
     try:
         import saida_teste
         import saida_1
@@ -577,15 +615,14 @@ def iniciar_controlador():
             saida_7,
             saida_8
         ]
-
     except Exception as erro:
         parar_todos()
         print("ERRO AO IMPORTAR MISSOES:", erro)
-        hub.display.text("ERRO")
         return
 
     comandos = {
         "andar": andar,
+        "andar_reto": andar_reto,
         "giro": giro,
         "giro_com_uma_roda": giro_com_uma_roda,
         "direita": direita,
@@ -599,31 +636,38 @@ def iniciar_controlador():
         "subir_garra_direita": subir_garra_direita,
         "descer_garra_direita": descer_garra_direita,
         "esperar": esperar,
-        "wait": wait_seguro,
+        "wait": esperar,
         "stop_robot": stop_robot,
         "parar_todos": parar_todos,
-        "verificar_parada": verificar_parada
+        "verificar_parada": verificar_parada,
+        "esperar_imu": esperar_imu
     }
 
-    # Entrega os comandos da main para cada saida.
+    # Disponibiliza os comandos da main nos modulos das missoes.
     for programa in SAIDAS:
         for nome, funcao in comandos.items():
             setattr(programa, nome, funcao)
 
-    # Confere se todos os arquivos possuem executar().
+    # Confere se todas as missoes possuem executar().
     for numero, programa in enumerate(SAIDAS):
         if not callable(getattr(programa, "executar", None)):
             parar_todos()
             print("SAIDA SEM executar():", numero + 1)
-            hub.display.text("ERRO")
             return
 
     selecionada = 0
-    esperar_imu()
 
-    # Aguarda que os botoes estejam soltos ao iniciar.
+    try:
+        esperar_imu()
+    except ParadaEmergencia:
+        parar_todos()
+        return
+
+    # Aguarda os botoes serem soltos antes de iniciar o menu.
     while hub.buttons.pressed():
-        verificar_parada()
+        if Button.CENTER in hub.buttons.pressed():
+            parar_todos()
+            return
         wait(20)
 
     print("RABBITECH PRONTO")
@@ -631,50 +675,46 @@ def iniciar_controlador():
     print("DIREITO: EXECUTAR | ESQUERDO: SELECIONAR | CENTRAL: PARAR")
 
     while True:
-        # Mostrar o numero atual: 1 = teste, 2 = saida_1, etc.
+        # No Hub aparece somente o numero da missao selecionada.
+        # 1 = teste; 2 = saida_1; ...; 9 = saida_8.
         hub.display.number(selecionada + 1)
         botoes = hub.buttons.pressed()
 
-        # --------------------------------------------------
-        # BOTAO CENTRAL: EMERGENCIA
-        # --------------------------------------------------
+        # Botao central: parada de emergencia, sem mensagem no Hub.
         if Button.CENTER in botoes:
             parar_todos()
             print("PARADA DE EMERGENCIA")
-            hub.display.text("STOP")
             return
 
-        # --------------------------------------------------
-        # BOTAO ESQUERDO: SELECAO MANUAL
-        # --------------------------------------------------
+        # Botao esquerdo: seleciona manualmente a proxima missao.
         if Button.LEFT in botoes:
             while Button.LEFT in hub.buttons.pressed():
-                verificar_parada()
+                if Button.CENTER in hub.buttons.pressed():
+                    parar_todos()
+                    return
                 wait(10)
 
             selecionada = (selecionada + 1) % len(SAIDAS)
             wait(150)
             continue
 
-        # --------------------------------------------------
-        # BOTAO DIREITO: EXECUTAR
-        # --------------------------------------------------
+        # Botao direito: executa a missao selecionada.
         if Button.RIGHT in botoes:
+            while Button.RIGHT in hub.buttons.pressed():
+                if Button.CENTER in hub.buttons.pressed():
+                    parar_todos()
+                    return
+                wait(10)
+
+            numero_atual = selecionada + 1
+
             try:
-                # Espera soltar o botao antes de iniciar a missao.
-                while Button.RIGHT in hub.buttons.pressed():
-                    verificar_parada()
-                    wait(10)
-
-                numero_atual = selecionada + 1
-
                 if selecionada == 0:
                     print("EXECUTANDO: SAIDA TESTE")
                 else:
                     print("EXECUTANDO SAIDA:", selecionada)
 
-                hub.display.text("RUN")
-
+                # Nao escreve RUN: o Hub continua mostrando o numero da missao.
                 resultado = SAIDAS[selecionada].executar()
 
                 verificar_parada()
@@ -682,8 +722,9 @@ def iniciar_controlador():
 
                 if resultado is False:
                     print("FALHA NA MISSAO:", numero_atual)
-                    hub.display.text("FALHA")
-                    # Nao avanca: permite corrigir e tentar novamente.
+                    # Mantem a missao selecionada para nova tentativa.
+                    if not esperar_controlador(700):
+                        return
                 else:
                     print("MISSAO CONCLUIDA:", numero_atual)
 
@@ -692,30 +733,29 @@ def iniciar_controlador():
                         print("PROXIMA MISSAO:", selecionada + 1)
                     else:
                         print("TODAS AS MISSOES CONCLUIDAS")
-                        hub.display.text("FIM")
                         return
 
-                esperar(700)
+                    if not esperar_controlador(500):
+                        return
 
             except ParadaEmergencia:
                 parar_todos()
                 print("PARADA DE EMERGENCIA")
-                hub.display.text("STOP")
                 return
 
             except Exception as erro:
                 parar_todos()
-                print("ERRO NA MISSAO:", selecionada + 1)
+                print("ERRO NA MISSAO:", numero_atual)
                 print(erro)
-                hub.display.text("ERRO")
-                # Mantem a mesma saida selecionada para nova tentativa.
-                esperar(700)
+                # Mantem a mesma missao selecionada para nova tentativa.
+                if not esperar_controlador(700):
+                    return
 
         wait(10)
 
 
 # ==========================================================
-# 11. INICIAR SOMENTE QUANDO MAIN.PY FOR EXECUTADA
+# INICIAR SOMENTE QUANDO MAIN.PY FOR EXECUTADA
 # ==========================================================
 
 if __name__ == "__main__":
