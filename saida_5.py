@@ -36,7 +36,34 @@ def executar():
     # representam graus do giro do robo, medidos pela IMU.
     #
     # ==================================================
+     def executar():   
 
-    giro(90, 60, 80, 60, 20, 30)
+     andar(650, 0, 50, 80, 30, 70, 50)
+
+     esquerda(67, 73, 90, 90, 70, 60)
+
+     direita(60, 60, 30 ,40 ,70 ,80)
+
+     andar(-140, 0, 50, 80, 30, 70, 50)
+
+     esquerda(80, 50, 80, 70, 60, 70)
+
+     andar(-80, 0, 50, 80, 30, 70, 50)
+
+     andar(400, 0, 50, 80, 30, 70, 50)
+
+     direita(90, 60, 30 ,40 ,70 ,80)
+
+     andar(360, 0, 50, 80, 30, 70, 50)
+
+     subir_garra_direita(-600,500)
+
+     esquerda(38, 50, 60, 80, 90, 70)
+
+     descer_garra_direita(300,500)
+
+     direita(60, 60, 30 ,40 ,70 ,80)
+
+     andar(650, 0, 100, 80, 30, 70, 50)
 
     return True
