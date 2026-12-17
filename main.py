@@ -58,8 +58,8 @@ KP_T = 1.5
 KD_T = 0.3
 
 TOLERANCIA_GIRO = 1.0
-TOLERANCIA_FINAL_GIRO = 5.0
-TIMEOUT_GIRO = 3000
+TOLERANCIA_FINAL_GIRO = 15f.0
+TIMEOUT_GIRO = 3000#segundo
 
 # Protecao contra movimento que nao termina
 TIMEOUT_ANDAR_MINIMO = 5000
@@ -820,4 +820,3 @@ def iniciar_controlador():
 
 if __name__ == "__main__":
     iniciar_controlador()
- 
