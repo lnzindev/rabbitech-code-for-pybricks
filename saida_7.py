@@ -1,5 +1,5 @@
 def executar():
-
+#arquitetura biocêntrica
 
     andar(260, 0, 50, 80, 30, 100, 50) 
 
