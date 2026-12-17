@@ -58,7 +58,7 @@ KP_T = 1.5
 KD_T = 0.3
 
 TOLERANCIA_GIRO = 1.0
-TOLERANCIA_FINAL_GIRO = 15f.0
+TOLERANCIA_FINAL_GIRO = 15.0
 TIMEOUT_GIRO = 3000#segundo
 
 # Protecao contra movimento que nao termina
